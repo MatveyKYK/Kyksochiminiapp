@@ -126,7 +126,7 @@ export default {
         const valid=constantTimeEqual(await sha256(code),deal.code_hash);
         if(!valid){
           const now=Date.now(), lockUntil=now+15*60*1000;
-          await env.DB.prepare("INSERT INTO deal_confirmation_attempts (deal_id,seller_telegram_id,attempts,locked_until,updated_at) VALUES (?,?,1,0,?) ON CONFLICT(deal_id,seller_telegram_id) DO UPDATE SET attempts=CASE WHEN deal_confirmation_attempts.locked_until>? THEN deal_confirmation_attempts.attempts ELSE deal_confirmation_attempts.attempts+1 END,locked_until=CASE WHEN deal_confirmation_attempts.locked_until>? THEN deal_confirmation_attempts.locked_until WHEN deal_confirmation_attempts.attempts+1>=5 THEN ? ELSE 0 END,updated_at=excluded.updated_at")
+          await env.DB.prepare("INSERT INTO deal_confirmation_attempts (deal_id,seller_telegram_id,attempts,locked_until,updated_at) VALUES (?,?,1,0,?) ON CONFLICT(deal_id,seller_telegram_id) DO UPDATE SET attempts=CASE WHEN deal_confirmation_attempts.locked_until>? THEN deal_confirmation_attempts.attempts WHEN deal_confirmation_attempts.locked_until>0 THEN 1 ELSE deal_confirmation_attempts.attempts+1 END,locked_until=CASE WHEN deal_confirmation_attempts.locked_until>? THEN deal_confirmation_attempts.locked_until WHEN deal_confirmation_attempts.locked_until>0 THEN 0 WHEN deal_confirmation_attempts.attempts+1>=5 THEN ? ELSE 0 END,updated_at=excluded.updated_at")
             .bind(dealId,String(user.id),now,now,now,lockUntil).run();
           return json({ok:false,error:"Код недействителен. После пяти неверных попыток подтверждение блокируется на 15 минут."},400);
         }

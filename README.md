@@ -9,6 +9,9 @@ Otiva is a Telegram Mini App marketplace prototype for classifieds in Russia.
 - Cloudflare D1 schema in `migrations/0001_init.sql`.
 - Telegram Mini App initData verification for write actions.
 - Listings, seller's own listings, favorites, reports and admin moderation endpoints.
+- Cash-only, in-person marketplace policy: no platform payments or delivery.
+- Seller contact is returned only after an authenticated user explicitly requests it.
+- One-time in-person deal confirmation codes and mutual reviews after confirmed deals (API foundation).
 - New listings enter `pending` status and must be approved before appearing publicly.
 
 ## Backend deployment (Cloudflare)
@@ -46,6 +49,11 @@ The API requires a Cloudflare Worker and D1 database. These are separate from Gi
 - `GET /api/health`
 - `GET /api/listings?q=&category=&city=&maxPrice=` (approved listings only)
 - `POST /api/listings` (Telegram-authenticated; creates pending listing)
+- `GET /api/listings/:id/contact` (Telegram-authenticated; returns contact only on explicit request)
+- `POST /api/deals` with a listing ID (creates a one-day confirmation code for an in-person deal)
+- `POST /api/deals/confirm` with a deal ID and 8-digit code (seller confirms the meeting)
+- `POST /api/reviews` with a deal ID, rating and comment (only after confirmed deal; one review per participant)
+- `GET /api/listings/:id/reviews` (public seller rating and recent reviews)
 - `GET /api/me`
 - `GET /api/favorites`
 - `PUT /api/favorites` with `{ "listing_id": 123 }`
@@ -61,3 +69,16 @@ Authenticated requests send Telegram's raw `Telegram.WebApp.initData` in the `X-
 ## Important
 
 This is an MVP foundation, not a production marketplace yet. Before public launch, configure the D1 database, Worker secrets, deploy the API, connect the frontend to its Worker URL, test Telegram authentication, add image storage (for example Cloudflare R2), rate limiting, abuse controls and a proper admin workflow. Never trust `initDataUnsafe` for authentication; the server must validate `initData`.
+
+
+## Safety and privacy product rules
+
+- Otiva is a classifieds platform for arranging in-person meetings. It does not collect payments, arrange shipping, hold funds or guarantee a transaction.
+- Buyer and seller should inspect the item together and exchange cash in person only after inspection.
+- Never ask users to send deposits, card transfers, SMS/Telegram login codes, or click payment/collection links.
+- No delivery services (including CDEK) are offered or supported by Otiva.
+- Telegram is the recommended initial sign-in. A Russian phone-number check should be optional and introduced only with a reputable SMS provider and a clear privacy notice.
+- Do not collect passport details or bank-card data for ordinary marketplace accounts.
+- Keep phone/contact information private in listing queries and return it only after an authenticated user explicitly taps the contact action.
+- Review creation is restricted to participants in a confirmed in-person deal; one review per participant per deal.
+- Production launch requires a privacy policy, data-retention/deletion workflow, admin audit log, abuse/rate limiting, backups and legal review of Russian personal-data localization requirements.

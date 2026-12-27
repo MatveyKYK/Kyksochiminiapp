@@ -57,5 +57,5 @@ $("adForm").addEventListener("submit",e=>{e.preventDefault();const user=tg?.init
 const u=tg?.initDataUnsafe?.user;if(u){$("profileName").textContent=[u.first_name,u.last_name].filter(Boolean).join(" ");$("profileHint").textContent="Аккаунт Telegram";$("avatar").textContent=(u.first_name||"О").slice(0,1).toUpperCase()}
 $("cityBtn").onclick=()=>{const v=prompt("Укажите город для поиска","");if(v){$("cityFilter").value=v;render()}};
 $("myAdsBtn").onclick=()=>{toast("Личные объявления доступны в демо-режиме на этом устройстве")};
-render();
+render();loadRemote();
 </script></body></html>

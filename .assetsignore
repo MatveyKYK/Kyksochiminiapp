@@ -1,3 +1,7 @@
+.git/
+.wrangler/
+src/
+migrations/
 README.md
 wrangler.jsonc
 .assetsignore

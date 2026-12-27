@@ -30,6 +30,7 @@
 <script src="api-config.js"></script>
 <script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
+if(!tg?.initData){document.body.innerHTML='<main style="min-height:100vh;display:grid;place-items:center;padding:28px;background:#f4f6f8;font:16px/1.5 Arial,sans-serif;color:#17202c;text-align:center"><section style="max-width:420px;background:white;padding:28px;border-radius:20px"><h1 style="margin-top:0">Otiva работает в Telegram</h1><p>Чтобы безопасно пользоваться объявлениями, откройте приложение через нашего Telegram-бота.</p><a href="https://t.me/sochiKYKingbot/kyk_menu" style="display:inline-block;background:#2563eb;color:white;text-decoration:none;padding:12px 18px;border-radius:12px;font-weight:bold">Открыть Otiva в Telegram</a></section></main>';}else{
 // Set this to the deployed Cloudflare Worker URL to enable shared marketplace data.
 const API_BASE=window.OTIVA_API_BASE||"";
 async function api(path,options={}){if(!API_BASE)throw new Error("Сервер пока не подключён");const headers={"Content-Type":"application/json","X-Telegram-Init-Data":tg?.initData||"",...(options.headers||{})};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json();if(!response.ok||data.ok===false)throw new Error(data.error||"Ошибка API");return data;}
@@ -70,4 +71,5 @@ async function loadAdminQueue(){
 $("adminBtn").onclick=async()=>{$("adminPanel").style.display="block";try{await loadAdminQueue()}catch(e){toast(e.message)}};
 $("refreshAdmin").onclick=()=>loadAdminQueue().catch(e=>toast(e.message));$("myAdsBtn").onclick=async()=>{if(!API_BASE||!tg?.initData){toast("Сначала войдите в аккаунт Otiva.");return}const panel=$("myAdsPanel");panel.style.display=panel.style.display==="none"?"block":"none";if(panel.style.display==="none")return;try{const data=await api("/api/me");const items=data.listings||[];$("myAdsList").innerHTML=items.length?items.map(a=>'<article class="profilebox" style="margin:10px 0"><b>'+escapeHtml(a.title)+'</b><p class="sub">Статус: '+({pending:"На проверке",active:"Опубликовано",rejected:"Нужно исправить",blocked:"Заблокировано"}[a.status]||a.status)+'</p>'+(a.status==="rejected"?'<div style="background:#fff7e6;padding:12px;border-radius:10px;margin:8px 0"><b>Что исправить:</b><p>'+escapeHtml(a.moderation_reason||"Объявление не прошло проверку. Проверьте правила Otiva и отправьте исправленную версию.")+'</p></div>':'')+'</article>').join(""):'<div class="empty">У вас пока нет объявлений.</div>'}catch(e){toast(e.message)}};
 render();loadRemote();
+}
 </script></body></html>

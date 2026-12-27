@@ -52,7 +52,7 @@ export default {
       if (path === "/api/listings" && request.method === "GET") {
         const q = clean(url.searchParams.get("q"),100), category = clean(url.searchParams.get("category"),60);
         const city = clean(url.searchParams.get("city"),80), maxPrice = Number(url.searchParams.get("maxPrice") || 0);
-        const status = url.searchParams.get("all") === "1" ? "pending" : "active";
+        const status = "active";
         let sql = "SELECT id,title,category,price,city,description,photo,contact,seller_name,created_at FROM listings WHERE status = ?";
         const args = [status];
         if (q) { sql += " AND (title LIKE ? OR description LIKE ?)"; args.push("%"+q+"%","%"+q+"%"); }
@@ -104,6 +104,18 @@ export default {
         if(!listingId||!reason)return json({ok:false,error:"Укажите объявление и причину жалобы."},400);
         await env.DB.prepare("INSERT INTO reports (listing_id,telegram_user_id,reason,status,created_at) VALUES (?,?,?,'new',?)").bind(listingId,String(user.id),reason,Date.now()).run();
         return json({ok:true},201);
+      }
+      if (path === "/api/admin/reports" && request.method === "GET") {
+        const user=await requireUser(request,env); if(!isAdmin(user,env))return json({ok:false,error:"Доступ запрещён"},403);
+        const {results=[]}=await env.DB.prepare("SELECT r.id,r.listing_id,r.telegram_user_id,r.reason,r.status,r.created_at,l.title FROM reports r JOIN listings l ON l.id=r.listing_id WHERE r.status='new' ORDER BY r.created_at ASC LIMIT 100").all();
+        return json({ok:true,reports:results});
+      }
+      if (path.startsWith("/api/admin/reports/") && request.method === "POST") {
+        const user=await requireUser(request,env); if(!isAdmin(user,env))return json({ok:false,error:"Доступ запрещён"},403);
+        const id=Number(path.split("/").pop()), body=await request.json(), status=body.status;
+        if(!["reviewed","dismissed"].includes(status))return json({ok:false,error:"Недопустимый статус"},400);
+        await env.DB.prepare("UPDATE reports SET status=? WHERE id=?").bind(status,id).run();
+        return json({ok:true});
       }
       if (path === "/api/admin/listings" && request.method === "GET") {
         const user=await requireUser(request,env); if(!isAdmin(user,env))return json({ok:false,error:"Доступ запрещён"},403);

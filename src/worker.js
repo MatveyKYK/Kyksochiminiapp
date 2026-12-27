@@ -59,6 +59,7 @@ export default {
     try {
       if (path === "/api/health") return json({ok:true,service:"otiva-api",version:1});
       if (path === "/api/listings" && request.method === "GET") {
+        const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Откройте Otiva через Telegram."},401);
         const q = clean(url.searchParams.get("q"),100), category = clean(url.searchParams.get("category"),60);
         const city = clean(url.searchParams.get("city"),80), maxPrice = Number(url.searchParams.get("maxPrice") || 0);
         const status = "active";
@@ -150,6 +151,7 @@ export default {
         return json({ok:true},201);
       }
       if (path.startsWith("/api/listings/") && path.endsWith("/reviews") && request.method === "GET") {
+        const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Откройте Otiva через Telegram."},401);
         const id=Number(path.split("/")[3]);
         const listing=await env.DB.prepare("SELECT telegram_user_id FROM listings WHERE id=? AND status='active'").bind(id).first();
         if(!listing)return json({ok:false,error:"Объявление не найдено"},404);

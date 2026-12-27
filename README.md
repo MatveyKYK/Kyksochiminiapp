@@ -18,7 +18,7 @@ Otiva is a Telegram Mini App marketplace prototype for classifieds in Russia.
 
 ## Backend deployment (Cloudflare)
 
-The API requires a Cloudflare Worker and D1 database. These are separate from GitHub Pages; pushing code to GitHub does not provision or deploy Cloudflare resources.
+The API requires a Cloudflare Worker and D1 database. Cloudflare Workers Builds is connected to the `main` branch, so a new commit triggers a build and deployment. This does not provision D1 resources or configure secrets.
 
 1. Install Wrangler and authenticate:
    ```bash
@@ -30,17 +30,14 @@ The API requires a Cloudflare Worker and D1 database. These are separate from Gi
    wrangler d1 create otiva-db
    ```
 3. Copy the returned database UUID into `wrangler.jsonc`, replacing `REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID`.
-4. Apply the schema:
-   ```bash
-   wrangler d1 migrations apply otiva-db --remote
-   ```
+4. Apply the schema only after checking the database's migration history. If the tables were created manually in the D1 console, reconcile the migration history first; do not blindly run the migrations because `0003_moderation_feedback.sql` adds a column that may already exist.
 5. Add secrets (never commit these values):
    ```bash
    wrangler secret put BOT_TOKEN
    wrangler secret put ADMIN_IDS
    ```
    `BOT_TOKEN` is the token of the Telegram bot that owns the Mini App. `ADMIN_IDS` is a comma-separated list of trusted Telegram numeric user IDs.
-6. Deploy:
+6. Push a commit to `main` to trigger the connected Cloudflare build, or deploy manually with:
    ```bash
    wrangler deploy
    ```

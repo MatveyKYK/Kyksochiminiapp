@@ -35,9 +35,7 @@ async function telegramUser(request, env) {
   const secret = await crypto.subtle.sign("HMAC", secretKey, enc.encode(env.BOT_TOKEN));
   const key = await crypto.subtle.importKey("raw", secret, {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
   const digest = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(check)))].map(b=>b.toString(16).padStart(2,"0")).join("");
-  if (digest.length !== hash.length || !crypto.subtle.timingSafeEqual) {
-    if (digest !== hash) return null;
-  } else if (!crypto.subtle.timingSafeEqual(enc.encode(digest), enc.encode(hash))) return null;
+  if (!constantTimeEqual(digest, hash)) return null;
   const authDate = Number(params.get("auth_date") || 0);
   if (!authDate || Date.now()/1000 - authDate > 86400 || authDate - Date.now()/1000 > 300) return null;
   try {
@@ -117,7 +115,7 @@ export default {
       if (path === "/api/deals/confirm" && request.method === "POST") {
         const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
         const body=await request.json(), dealId=Number(body.deal_id), code=clean(body.code,8);
-        if(!/^\\d{8}$/.test(code))return json({ok:false,error:"Неверный код"},400);
+        if(!/^\d{8}$/.test(code))return json({ok:false,error:"Неверный код"},400);
         const deal=await env.DB.prepare("SELECT * FROM deals WHERE id=? AND status='waiting'").bind(dealId).first();
         if(!deal||String(deal.seller_telegram_id)!==String(user.id)||deal.expires_at<Date.now()||!constantTimeEqual(await sha256(code),deal.code_hash))return json({ok:false,error:"Код недействителен или срок его действия истёк"},400);
         await env.DB.prepare("UPDATE deals SET status='confirmed',confirmed_at=? WHERE id=? AND status='waiting'").bind(Date.now(),dealId).run();

@@ -1,6 +1,6 @@
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "https://matveykyk.github.io",
-  "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+  "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, X-Telegram-Init-Data",
   "Content-Type": "application/json; charset=utf-8"
 };
@@ -8,7 +8,17 @@ const CORS_HEADERS = {
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: CORS_HEADERS });
 }
-function constantTimeEqual(a,b) {\n  if (a.length !== b.length) return false;\n  let diff = 0; for (let i=0;i<a.length;i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);\n  return diff === 0;\n}\nasync function sha256(value) {\n  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));\n  return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,"0")).join("");\n}\nfunction clean(value, max = 1200) {
+function constantTimeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+async function sha256(value) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function clean(value, max = 1200) {
   return String(value ?? "").trim().slice(0, max);
 }
 async function telegramUser(request, env) {
@@ -137,7 +147,7 @@ export default {
       }
       if (path === "/api/me" && request.method === "GET") {
         const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
-        const {results=[]}=await env.DB.prepare("SELECT id,title,category,price,city,status,moderation_reason,created_at FROM listings WHERE telegram_user_id=? ORDER BY created_at DESC LIMIT 100").bind(String(user.id)).all();
+        const {results=[]}=await env.DB.prepare("SELECT id,title,category,price,city,description,photo,contact,status,moderation_reason,created_at FROM listings WHERE telegram_user_id=? ORDER BY created_at DESC LIMIT 100").bind(String(user.id)).all();
         return json({ok:true,user:{id:user.id,first_name:user.first_name,last_name:user.last_name,username:user.username},listings:results});
       }
       if (path === "/api/favorites" && request.method === "GET") {

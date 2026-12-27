@@ -13,6 +13,8 @@ Otiva is a Telegram Mini App marketplace prototype for classifieds in Russia.
 - Seller contact is returned only after an authenticated user explicitly requests it.
 - One-time in-person deal confirmation codes and mutual reviews after confirmed deals (API foundation).
 - New listings enter `pending` status and must be approved before appearing publicly.
+- Admin interface in the profile area loads the pending queue for Telegram IDs listed in `ADMIN_IDS`, with approve/reject actions.
+- Local demo mode cannot publish listings; real publication requires the configured Worker API and Telegram authentication.
 
 ## Backend deployment (Cloudflare)
 
@@ -68,7 +70,7 @@ Authenticated requests send Telegram's raw `Telegram.WebApp.initData` in the `X-
 
 ## Important
 
-This is an MVP foundation, not a production marketplace yet. Before public launch, configure the D1 database, Worker secrets, deploy the API, connect the frontend to its Worker URL, test Telegram authentication, add image storage (for example Cloudflare R2), rate limiting, abuse controls and a proper admin workflow. Never trust `initDataUnsafe` for authentication; the server must validate `initData`.
+This is an MVP foundation, not a production marketplace yet. Before public launch, configure the D1 database, Worker secrets, deploy the API, connect the frontend to its Worker URL, test Telegram authentication and admin access, add image storage (for example Cloudflare R2), rate limiting, abuse controls, moderation reasons and an admin audit log. Never trust `initDataUnsafe` for authentication; the server must validate `initData`.
 
 
 ## Safety and privacy product rules

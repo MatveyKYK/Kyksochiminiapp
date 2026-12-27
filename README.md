@@ -39,7 +39,7 @@ The API requires a Cloudflare Worker and D1 database. These are separate from Gi
    ```bash
    wrangler deploy
    ```
-7. Set the resulting Worker URL as the frontend API base URL before enabling live API calls.
+7. Copy the resulting Worker URL into `api-config.js` as `window.OTIVA_API_BASE`. Commit and push that change. The GitHub Pages frontend will then use the shared API instead of local demo storage.
 
 ## API
 

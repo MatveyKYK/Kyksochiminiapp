@@ -29,7 +29,7 @@ async function telegramUser(request, env) {
     if (digest !== hash) return null;
   } else if (!crypto.subtle.timingSafeEqual(enc.encode(digest), enc.encode(hash))) return null;
   const authDate = Number(params.get("auth_date") || 0);
-  if (!authDate || Date.now()/1000 - authDate > 86400) return null;
+  if (!authDate || Date.now()/1000 - authDate > 86400 || authDate - Date.now()/1000 > 300) return null;
   try {
     const user = JSON.parse(params.get("user") || "{}");
     return user.id ? user : null;
@@ -72,7 +72,7 @@ export default {
         const price=Number(body.price);
         if (!title || !category || !city || !description || !Number.isFinite(price) || price < 0) return json({ok:false,error:"Проверьте обязательные поля объявления."},400);
         const result = await env.DB.prepare("INSERT INTO listings (telegram_user_id,title,category,price,city,description,photo,contact,seller_name,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,'pending',?)")
-          .bind(String(user.id),title,category,price,city,description,photo,String(user.username ? "@"+user.username : [user.first_name,user.last_name].filter(Boolean).join(" ")), "pending", Date.now()).run();
+          .bind(String(user.id),title,category,price,city,description,photo,String(user.username ? "@"+user.username : [user.first_name,user.last_name].filter(Boolean).join(" ")), Date.now()).run();
         return json({ok:true,id:result.meta.last_row_id,status:"pending",message:"Объявление отправлено на модерацию."},201);
       }
       if (path === "/api/me" && request.method === "GET") {

@@ -23,10 +23,11 @@ function clean(value, max = 1200) {
 }
 async function telegramUser(request, env) {
   const initData = request.headers.get("X-Telegram-Init-Data") || "";
-  if (!initData || !env.BOT_TOKEN) return null;
+  if (!initData || initData.length > 4096 || !env.BOT_TOKEN) return null;
   const params = new URLSearchParams(initData);
   const hash = params.get("hash");
-  if (!hash) return null;
+  if (!hash || !/^[a-f0-9]{64}$/i.test(hash)) return null;
+  if (params.getAll("hash").length !== 1 || params.getAll("auth_date").length !== 1 || params.getAll("user").length !== 1) return null;
   params.delete("hash");
   params.delete("signature");
   const check = [...params.entries()].sort(([a],[b]) => a.localeCompare(b)).map(([k,v]) => k + "=" + v).join("\n");
@@ -35,12 +36,13 @@ async function telegramUser(request, env) {
   const secret = await crypto.subtle.sign("HMAC", secretKey, enc.encode(env.BOT_TOKEN));
   const key = await crypto.subtle.importKey("raw", secret, {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
   const digest = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(check)))].map(b=>b.toString(16).padStart(2,"0")).join("");
-  if (!constantTimeEqual(digest, hash)) return null;
+  if (!constantTimeEqual(digest, hash.toLowerCase())) return null;
   const authDate = Number(params.get("auth_date") || 0);
-  if (!authDate || Date.now()/1000 - authDate > 86400 || authDate - Date.now()/1000 > 300) return null;
+  const now = Math.floor(Date.now()/1000);
+  if (!Number.isSafeInteger(authDate) || authDate <= 0 || now - authDate > 3600 || authDate - now > 60) return null;
   try {
     const user = JSON.parse(params.get("user") || "{}");
-    return user.id ? user : null;
+    return Number.isSafeInteger(user.id) && user.id > 0 ? user : null;
   } catch { return null; }
 }
 function isAdmin(user, env) {
@@ -96,8 +98,10 @@ export default {
       if (path.startsWith("/api/listings/") && path.endsWith("/contact") && request.method === "GET") {
         const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
         const id=Number(path.split("/")[3]);
-        const listing=await env.DB.prepare("SELECT contact FROM listings WHERE id=? AND status='active'").bind(id).first();
+        if(!Number.isSafeInteger(id)||id<1)return json({ok:false,error:"Объявление не найдено"},404);
+        const listing=await env.DB.prepare("SELECT contact,telegram_user_id FROM listings WHERE id=? AND status='active'").bind(id).first();
         if(!listing)return json({ok:false,error:"Объявление не найдено"},404);
+        if(String(listing.telegram_user_id)===String(user.id))return json({ok:false,error:"Это ваше объявление"},403);
         return json({ok:true,contact:listing.contact});
       }
       if (path === "/api/deals" && request.method === "POST") {
@@ -114,10 +118,21 @@ export default {
       if (path === "/api/deals/confirm" && request.method === "POST") {
         const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
         const body=await request.json(), dealId=Number(body.deal_id), code=clean(body.code,8);
-        if(!/^\d{8}$/.test(code))return json({ok:false,error:"Неверный код"},400);
+        if(!Number.isSafeInteger(dealId)||dealId<1||!/^[0-9]{8}$/.test(code))return json({ok:false,error:"Неверный код или номер сделки"},400);
         const deal=await env.DB.prepare("SELECT * FROM deals WHERE id=? AND status='waiting'").bind(dealId).first();
-        if(!deal||String(deal.seller_telegram_id)!==String(user.id)||deal.expires_at<Date.now()||!constantTimeEqual(await sha256(code),deal.code_hash))return json({ok:false,error:"Код недействителен или срок его действия истёк"},400);
-        await env.DB.prepare("UPDATE deals SET status='confirmed',confirmed_at=? WHERE id=? AND status='waiting'").bind(Date.now(),dealId).run();
+        if(!deal||String(deal.seller_telegram_id)!==String(user.id)||deal.expires_at<Date.now())return json({ok:false,error:"Код недействителен или срок его действия истёк"},400);
+        const attempt=await env.DB.prepare("SELECT attempts,locked_until FROM deal_confirmation_attempts WHERE deal_id=? AND seller_telegram_id=?").bind(dealId,String(user.id)).first();
+        if(attempt && Number(attempt.locked_until||0)>Date.now())return json({ok:false,error:"Слишком много попыток. Подтверждение временно заблокировано."},429);
+        const valid=constantTimeEqual(await sha256(code),deal.code_hash);
+        if(!valid){
+          const now=Date.now(), lockUntil=now+15*60*1000;
+          await env.DB.prepare("INSERT INTO deal_confirmation_attempts (deal_id,seller_telegram_id,attempts,locked_until,updated_at) VALUES (?,?,1,0,?) ON CONFLICT(deal_id,seller_telegram_id) DO UPDATE SET attempts=CASE WHEN deal_confirmation_attempts.locked_until>? THEN deal_confirmation_attempts.attempts ELSE deal_confirmation_attempts.attempts+1 END,locked_until=CASE WHEN deal_confirmation_attempts.locked_until>? THEN deal_confirmation_attempts.locked_until WHEN deal_confirmation_attempts.attempts+1>=5 THEN ? ELSE 0 END,updated_at=excluded.updated_at")
+            .bind(dealId,String(user.id),now,now,now,lockUntil).run();
+          return json({ok:false,error:"Код недействителен. После пяти неверных попыток подтверждение блокируется на 15 минут."},400);
+        }
+        const update=await env.DB.prepare("UPDATE deals SET status='confirmed',confirmed_at=? WHERE id=? AND status='waiting' AND seller_telegram_id=? AND expires_at>=?").bind(Date.now(),dealId,String(user.id),Date.now()).run();
+        if(!update.meta.changes)return json({ok:false,error:"Сделка уже подтверждена или срок её действия истёк."},409);
+        await env.DB.prepare("DELETE FROM deal_confirmation_attempts WHERE deal_id=? AND seller_telegram_id=?").bind(dealId,String(user.id)).run();
         return json({ok:true,message:"Сделка подтверждена. Теперь можно оставить отзыв."});
       }
       if (path === "/api/reviews" && request.method === "POST") {
@@ -195,7 +210,13 @@ export default {
         if(!["active","rejected","blocked"].includes(status))return json({ok:false,error:"Недопустимый статус"},400);
         const reason=clean(body.reason,700);
         if(status==="rejected" && reason.length<12)return json({ok:false,error:"Укажите понятную причину отказа (не менее 12 символов)."},400);
-        await env.DB.prepare("UPDATE listings SET status=?,moderation_reason=?,moderated_at=?,moderated_by=? WHERE id=?").bind(status,status==="rejected"?reason:"",Date.now(),String(user.id),id).run();
+        const current=await env.DB.prepare("SELECT status FROM listings WHERE id=?").bind(id).first();
+        if(!current)return json({ok:false,error:"Объявление не найдено"},404);
+        const now=Date.now();
+        await env.DB.batch([
+          env.DB.prepare("UPDATE listings SET status=?,moderation_reason=?,moderated_at=?,moderated_by=? WHERE id=?").bind(status,status==="rejected"?reason:"",now,String(user.id),id),
+          env.DB.prepare("INSERT INTO moderation_audit (listing_id,admin_telegram_id,previous_status,new_status,reason,created_at) VALUES (?,?,?,?,?,?)").bind(id,String(user.id),current.status,status,status==="rejected"?reason:"",now)
+        ]);
         return json({ok:true});
       }
       if (path === "/") return env.ASSETS.fetch(request);

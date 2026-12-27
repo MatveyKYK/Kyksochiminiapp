@@ -75,6 +75,17 @@ export default {
           .bind(String(user.id),title,category,price,city,description,photo,contact,String(user.username ? "@"+user.username : [user.first_name,user.last_name].filter(Boolean).join(" ")), Date.now()).run();
         return json({ok:true,id:result.meta.last_row_id,status:"pending",message:"Объявление отправлено на модерацию."},201);
       }
+      if (path.startsWith("/api/listings/") && request.method === "PATCH") {
+        const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Откройте приложение через Telegram."},401);
+        const id=Number(path.split("/")[3]), body=await request.json();
+        const current=await env.DB.prepare("SELECT id,status FROM listings WHERE id=? AND telegram_user_id=?").bind(id,String(user.id)).first();
+        if(!current)return json({ok:false,error:"Объявление не найдено"},404);
+        if(current.status!=="rejected")return json({ok:false,error:"Исправлять можно только возвращённое объявление."},409);
+        const title=clean(body.title,90),category=clean(body.category,60),city=clean(body.city,80),description=clean(body.description,1200),contact=clean(body.contact,120),photo=clean(body.photo,1000),price=Number(body.price);
+        if(!title||!category||!city||!description||!Number.isFinite(price)||price<0)return json({ok:false,error:"Проверьте обязательные поля объявления."},400);
+        await env.DB.prepare("UPDATE listings SET title=?,category=?,price=?,city=?,description=?,photo=?,contact=?,status='pending',moderation_reason='',moderated_at=NULL,moderated_by=NULL,created_at=? WHERE id=? AND telegram_user_id=?").bind(title,category,price,city,description,photo,contact,Date.now(),id,String(user.id)).run();
+        return json({ok:true,status:"pending",message:"Исправленное объявление отправлено на повторную модерацию."});
+      }
       if (path.startsWith("/api/listings/") && path.endsWith("/contact") && request.method === "GET") {
         const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
         const id=Number(path.split("/")[3]);

@@ -81,3 +81,11 @@ This is an MVP foundation, not a production marketplace yet. Before public launc
 - Keep phone/contact information private in listing queries and return it only after an authenticated user explicitly taps the contact action.
 - Review creation is restricted to participants in a confirmed in-person deal; one review per participant per deal.
 - Production launch requires a privacy policy, data-retention/deletion workflow, admin audit log, abuse/rate limiting, backups and legal review of Russian personal-data localization requirements.
+
+## Standalone website authentication (new)
+
+The website now includes a separate email/password registration and login flow. It uses PBKDF2-SHA-256 password hashing and opaque 256-bit bearer session tokens; only token hashes are stored in D1. Telegram Mini App authentication remains supported.
+
+Before testing web registration, apply the SQL in `migrations/0004_web_auth.sql` once in the Cloudflare D1 Console for `otiva-db`. This schema is additive and does not alter the existing Telegram tables. The current first iteration does not yet send email verification or password-reset messages, so it must be treated as a private MVP test, not a public production authentication system. Add verified email, reset flow, login/register rate limiting, and abuse protection before public launch.
+
+The frontend API base remains intentionally unset in `api-config.js` until the new D1 tables are created and the Worker deployment is confirmed.

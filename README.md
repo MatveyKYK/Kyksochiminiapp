@@ -1,1 +1,63 @@
-# Kyksochiminiapp
+# Otiva
+
+Otiva is a Telegram Mini App marketplace prototype for classifieds in Russia.
+
+## Current implementation
+
+- Static Mini App frontend in `index.html`.
+- Cloudflare Worker API in `src/worker.js`.
+- Cloudflare D1 schema in `migrations/0001_init.sql`.
+- Telegram Mini App initData verification for write actions.
+- Listings, seller's own listings, favorites, reports and admin moderation endpoints.
+- New listings enter `pending` status and must be approved before appearing publicly.
+
+## Backend deployment (Cloudflare)
+
+The API requires a Cloudflare Worker and D1 database. These are separate from GitHub Pages; pushing code to GitHub does not provision or deploy Cloudflare resources.
+
+1. Install Wrangler and authenticate:
+   ```bash
+   npm install -g wrangler
+   wrangler login
+   ```
+2. Create the D1 database:
+   ```bash
+   wrangler d1 create otiva-db
+   ```
+3. Copy the returned database UUID into `wrangler.jsonc`, replacing `REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID`.
+4. Apply the schema:
+   ```bash
+   wrangler d1 migrations apply otiva-db --remote
+   ```
+5. Add secrets (never commit these values):
+   ```bash
+   wrangler secret put BOT_TOKEN
+   wrangler secret put ADMIN_IDS
+   ```
+   `BOT_TOKEN` is the token of the Telegram bot that owns the Mini App. `ADMIN_IDS` is a comma-separated list of trusted Telegram numeric user IDs.
+6. Deploy:
+   ```bash
+   wrangler deploy
+   ```
+7. Set the resulting Worker URL as the frontend API base URL before enabling live API calls.
+
+## API
+
+- `GET /api/health`
+- `GET /api/listings?q=&category=&city=&maxPrice=` (approved listings only)
+- `POST /api/listings` (Telegram-authenticated; creates pending listing)
+- `GET /api/me`
+- `GET /api/favorites`
+- `PUT /api/favorites` with `{ "listing_id": 123 }`
+- `DELETE /api/favorites/:listingId`
+- `POST /api/reports` with `{ "listing_id": 123, "reason": "..." }`
+- `GET /api/admin/listings` (admin only)
+- `POST /api/admin/listings/:id` with `{ "status": "active" | "rejected" | "blocked" }`
+- `GET /api/admin/reports` (admin only)
+- `POST /api/admin/reports/:id` with `{ "status": "reviewed" | "dismissed" }`
+
+Authenticated requests send Telegram's raw `Telegram.WebApp.initData` in the `X-Telegram-Init-Data` header. The backend validates its HMAC signature and rejects stale auth data.
+
+## Important
+
+This is an MVP foundation, not a production marketplace yet. Before public launch, configure the D1 database, Worker secrets, deploy the API, connect the frontend to its Worker URL, test Telegram authentication, add image storage (for example Cloudflare R2), rate limiting, abuse controls and a proper admin workflow. Never trust `initDataUnsafe` for authentication; the server must validate `initData`.

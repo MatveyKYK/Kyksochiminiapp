@@ -85,7 +85,7 @@ export default {
         const email = clean(body.email,254).toLowerCase();
         const displayName = clean(body.display_name,60);
         const password = String(body.password || "");
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length < 10 || password.length > 128 || !displayName) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 10 || password.length > 128 || !displayName) {
           return json({ok:false,error:"Укажите имя, корректную почту и пароль длиной от 10 до 128 символов."},400);
         }
         const id = crypto.randomUUID(), salt = randomHex(16), digest = await passwordHash(password,salt);

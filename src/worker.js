@@ -67,7 +67,7 @@ async function webUser(request, env) {
   const match = auth.match(/^Bearer ([a-f0-9]{64})$/i);
   if (!match) return null;
   const tokenHash = await sha256(match[1]);
-  const row = await env.DB.prepare("SELECT u.id,u.email,u.display_name FROM web_sessions s JOIN web_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>?")
+  const row = await env.DB.prepare("SELECT u.id,u.email,u.display_name FROM web_sessions s JOIN web_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active'")
     .bind(tokenHash,Date.now()).first();
   return row ? {id:"web:"+row.id, first_name:row.display_name, email:row.email, auth_type:"web"} : null;
 }

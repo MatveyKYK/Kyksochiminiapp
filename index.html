@@ -14,7 +14,23 @@
 <main class="shell main"><div style="background:#fff7e6;border:1px solid #f1d49a;border-radius:13px;padding:12px 14px;margin:0 0 16px;color:#76551b;font-size:13px"><b>🛡️ Безопасная сделка:</b> встречайтесь лично, проверяйте товар и платите наличными после проверки. Не отправляйте предоплату, не переводите деньги на карту и не соглашайтесь на доставку через СДЭК по просьбе незнакомцев. Otiva не принимает оплату и не организует доставку.</div><div class="tabs"><button class="active" data-tab="feed">Объявления</button><button data-tab="favorites">Избранное</button><button data-tab="profile">Профиль</button></div>
 <section class="view active" id="feed"><div class="toolbar"><h2>Свежие объявления</h2><span class="sub" id="count"></span></div><div class="categories" id="categories"></div><div class="filters"><input id="cityFilter" placeholder="Город"><input id="maxPrice" type="number" min="0" placeholder="Цена до, ₽"><select id="sort"><option value="new">Сначала новые</option><option value="cheap">Сначала дешевле</option><option value="expensive">Сначала дороже</option></select></div><div class="grid" id="listingGrid"></div></section>
 <section class="view" id="favorites"><div class="toolbar"><h2>Избранное</h2></div><div class="grid" id="favoriteGrid"></div></section>
-<section class="view" id="profile"><div class="toolbar"><h2>Мой профиль</h2></div><div class="profilebox"><div class="profiletop"><div class="avatar" id="avatar">О</div><div><b id="profileName">Гость Otiva</b><div class="sub" id="profileHint">Откройте приложение в Telegram</div></div></div><p class="notice">Здесь будут ваши объявления и настройки аккаунта. Сейчас это демонстрационный интерфейс: объявления сохраняются только в этом браузере.</p><button class="primary" id="myAdsBtn">Мои объявления</button><section id="myAdsPanel" style="display:none;margin-top:16px"><h3>Мои объявления</h3><div id="myAdsList"></div></section><button class="primary" id="adminBtn" style="display:none;margin:12px 0 0;background:#111827">Панель модерации</button><section id="adminPanel" style="display:none;margin-top:18px"><div class="toolbar"><h2>Объявления на проверке</h2><button class="close" id="refreshAdmin">Обновить</button></div><div id="pendingList"></div></section></div></section>
+<section class="view" id="profile"><div class="toolbar"><h2>Мой профиль</h2></div><div class="profilebox"><div class="profiletop"><div class="avatar" id="avatar">О</div><div><b id="profileName">Гость Otiva</b><div class="sub" id="profileHint">Откройте приложение в Telegram</div></div></div>
+<div id="webAuthBox" style="border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0">
+<h3 style="margin:0 0 10px">Самостоятельный аккаунт Otiva</h3>
+<form id="webRegisterForm">
+<div class="field"><label for="webName">Ваше имя</label><input id="webName" maxlength="60" required placeholder="Как к вам обращаться"></div>
+<div class="field"><label for="webRegEmail">Электронная почта</label><input id="webRegEmail" type="email" maxlength="254" required autocomplete="email" placeholder="name@example.com"></div>
+<div class="field"><label for="webRegPassword">Пароль (от 10 символов)</label><input id="webRegPassword" type="password" minlength="10" maxlength="128" required autocomplete="new-password" placeholder="Придумайте пароль"></div>
+<button class="primary submit" type="submit">Создать аккаунт</button></form>
+<div style="height:1px;background:var(--line);margin:14px 0"></div>
+<form id="webLoginForm">
+<h3 style="margin:0 0 8px">Уже зарегистрированы?</h3>
+<div class="field"><label for="webLoginEmail">Электронная почта</label><input id="webLoginEmail" type="email" required autocomplete="email" placeholder="name@example.com"></div>
+<div class="field"><label for="webLoginPassword">Пароль</label><input id="webLoginPassword" type="password" required autocomplete="current-password" placeholder="Ваш пароль"></div>
+<button class="primary submit" type="submit">Войти</button></form>
+<button id="webLogoutBtn" class="close" type="button" style="display:none;margin-top:12px">Выйти из аккаунта</button>
+<p class="notice" style="margin-bottom:0">Регистрация пока работает без подтверждения почты. Не используйте пароль от других сервисов.</p>
+</div><p class="notice">Здесь будут ваши объявления и настройки аккаунта. Сейчас это демонстрационный интерфейс: объявления сохраняются только в этом браузере.</p><button class="primary" id="myAdsBtn">Мои объявления</button><section id="myAdsPanel" style="display:none;margin-top:16px"><h3>Мои объявления</h3><div id="myAdsList"></div></section><button class="primary" id="adminBtn" style="display:none;margin:12px 0 0;background:#111827">Панель модерации</button><section id="adminPanel" style="display:none;margin-top:18px"><div class="toolbar"><h2>Объявления на проверке</h2><button class="close" id="refreshAdmin">Обновить</button></div><div id="pendingList"></div></section></div></section>
 <footer>Otiva · Бесплатная доска объявлений</footer></main>
 <button class="fab" id="addBtn">＋ Разместить</button>
 <div class="modal" id="modal"><div class="dialog"><div class="dialoghead"><h2>Новое объявление</h2><button class="close" id="closeModal">✕</button></div><form id="adForm"><div class="formgrid">
@@ -28,7 +44,10 @@
 </div><p class="notice">Правила Otiva: только личная встреча и наличные после проверки товара. Не отправляйте предоплату и не переходите по ссылкам для получения денег.</p><button class="primary submit" type="submit">Опубликовать объявление</button></form></div></div><div class="toast" id="toast"></div>
 <script src="api-config.js"></script>
 <script>
-const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();\n// Set this to the deployed Cloudflare Worker URL to enable shared marketplace data.\nconst API_BASE=window.OTIVA_API_BASE||"";\nasync function api(path,options={}){if(!API_BASE)throw new Error("API не настроен");const headers={"Content-Type":"application/json","X-Telegram-Init-Data":tg?.initData||"",...(options.headers||{})};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json();if(!response.ok||data.ok===false)throw new Error(data.error||"Ошибка API");return data;}
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();\n// Set this to the deployed Cloudflare Worker URL to enable shared marketplace data.\nconst API_BASE=window.OTIVA_API_BASE||"";
+const WEB_TOKEN_KEY="otiva_web_token";
+const webToken=()=>sessionStorage.getItem(WEB_TOKEN_KEY)||"";
+async function api(path,options={}){if(!API_BASE)throw new Error("Сервер пока не подключён");const headers={"Content-Type":"application/json","X-Telegram-Init-Data":tg?.initData||"",...(webToken()?{"Authorization":"Bearer "+webToken()}:{}),...(options.headers||{})};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json();if(!response.ok||data.ok===false)throw new Error(data.error||"Ошибка API");return data;}
 const categories=["Все","Транспорт","Недвижимость","Электроника","Дом и сад","Работа","Услуги","Одежда","Животные","Хобби","Другое"];
 const icons={"Транспорт":"🚲","Недвижимость":"🏠","Электроника":"📱","Дом и сад":"🪴","Работа":"💼","Услуги":"🛠️","Одежда":"👕","Животные":"🐾","Хобби":"🎸","Другое":"📦"};
 const seed=[
@@ -64,5 +83,14 @@ async function loadAdminQueue(){
 }
 $("adminBtn").onclick=async()=>{$("adminPanel").style.display="block";try{await loadAdminQueue()}catch(e){toast(e.message)}};
 $("refreshAdmin").onclick=()=>loadAdminQueue().catch(e=>toast(e.message));$("myAdsBtn").onclick=async()=>{if(!API_BASE||!tg?.initData){toast("Войдите через подключённый Telegram Mini App");return}const panel=$("myAdsPanel");panel.style.display=panel.style.display==="none"?"block":"none";if(panel.style.display==="none")return;try{const data=await api("/api/me");const items=data.listings||[];$("myAdsList").innerHTML=items.length?items.map(a=>'<article class="profilebox" style="margin:10px 0"><b>'+escapeHtml(a.title)+'</b><p class="sub">Статус: '+({pending:"На проверке",active:"Опубликовано",rejected:"Нужно исправить",blocked:"Заблокировано"}[a.status]||a.status)+'</p>'+(a.status==="rejected"?'<div style="background:#fff7e6;padding:12px;border-radius:10px;margin:8px 0"><b>Что исправить:</b><p>'+escapeHtml(a.moderation_reason||"Объявление не прошло проверку. Проверьте правила Otiva и отправьте исправленную версию.")+'</p></div>':'')+'</article>').join(""):'<div class="empty">У вас пока нет объявлений.</div>'}catch(e){toast(e.message)}};
+function refreshWebAuthUI(user){
+ const box=$("webAuthBox"), logout=$("webLogoutBtn");
+ if(user){$("profileName").textContent=user.display_name||user.first_name||"Пользователь Otiva";$("profileHint").textContent=user.email||"Аккаунт Telegram";box.style.display=user.auth_type==="web"?"block":"none";$("webRegisterForm").style.display="none";$("webLoginForm").style.display="none";logout.style.display=user.auth_type==="web"?"inline-flex":"none";}
+ else {box.style.display="block";$("webRegisterForm").style.display="block";$("webLoginForm").style.display="block";logout.style.display="none";$("profileName").textContent="Гость Otiva";$("profileHint").textContent="Войдите или создайте аккаунт";}
+}
+$("webRegisterForm").onsubmit=async e=>{e.preventDefault();try{const data=await api("/api/auth/register",{method:"POST",body:JSON.stringify({display_name:$("webName").value,email:$("webRegEmail").value,password:$("webRegPassword").value})});sessionStorage.setItem(WEB_TOKEN_KEY,data.token);refreshWebAuthUI({...data.user,auth_type:"web"});toast("Аккаунт создан");}catch(err){toast(err.message)}};
+$("webLoginForm").onsubmit=async e=>{e.preventDefault();try{const data=await api("/api/auth/login",{method:"POST",body:JSON.stringify({email:$("webLoginEmail").value,password:$("webLoginPassword").value})});sessionStorage.setItem(WEB_TOKEN_KEY,data.token);refreshWebAuthUI({...data.user,auth_type:"web"});toast("Вы вошли в Otiva");}catch(err){toast(err.message)}};
+$("webLogoutBtn").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST"});}catch{}sessionStorage.removeItem(WEB_TOKEN_KEY);refreshWebAuthUI(null);toast("Вы вышли из аккаунта")};
+if(webToken()) refreshWebAuthUI({auth_type:"web",email:"Вы вошли в аккаунт"});
 render();loadRemote();
 </script></body></html>

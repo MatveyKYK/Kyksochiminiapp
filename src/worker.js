@@ -126,7 +126,7 @@ export default {
       }
       if (path === "/api/me" && request.method === "GET") {
         const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
-        const {results=[]}=await env.DB.prepare("SELECT id,title,category,price,city,status,created_at FROM listings WHERE telegram_user_id=? ORDER BY created_at DESC LIMIT 100").bind(String(user.id)).all();
+        const {results=[]}=await env.DB.prepare("SELECT id,title,category,price,city,status,moderation_reason,created_at FROM listings WHERE telegram_user_id=? ORDER BY created_at DESC LIMIT 100").bind(String(user.id)).all();
         return json({ok:true,user:{id:user.id,first_name:user.first_name,last_name:user.last_name,username:user.username},listings:results});
       }
       if (path === "/api/favorites" && request.method === "GET") {
@@ -175,7 +175,9 @@ export default {
         const user=await requireUser(request,env); if(!isAdmin(user,env))return json({ok:false,error:"Доступ запрещён"},403);
         const id=Number(path.split("/").pop()), body=await request.json(), status=body.status;
         if(!["active","rejected","blocked"].includes(status))return json({ok:false,error:"Недопустимый статус"},400);
-        await env.DB.prepare("UPDATE listings SET status=?,moderated_at=?,moderated_by=? WHERE id=?").bind(status,Date.now(),String(user.id),id).run();
+        const reason=clean(body.reason,700);
+        if(status==="rejected" && reason.length<12)return json({ok:false,error:"Укажите понятную причину отказа (не менее 12 символов)."},400);
+        await env.DB.prepare("UPDATE listings SET status=?,moderation_reason=?,moderated_at=?,moderated_by=? WHERE id=?").bind(status,status==="rejected"?reason:"",Date.now(),String(user.id),id).run();
         return json({ok:true});
       }
       if (path === "/") return env.ASSETS.fetch(request);

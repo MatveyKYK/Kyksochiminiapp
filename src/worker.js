@@ -1,7 +1,7 @@
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "https://matveykyk.github.io",
   "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-Telegram-Init-Data, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, X-Telegram-Init-Data",
   "Content-Type": "application/json; charset=utf-8"
 };
 
@@ -46,33 +46,8 @@ async function telegramUser(request, env) {
 function isAdmin(user, env) {
   return !!user && (env.ADMIN_IDS || "").split(",").map(x=>x.trim()).includes(String(user.id));
 }
-async function passwordHash(password, saltHex) {
-  const enc = new TextEncoder();
-  const salt = Uint8Array.from(saltHex.match(/.{2}/g), x => parseInt(x, 16));
-  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:210000}, key, 256);
-  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2,"0")).join("");
-}
-function randomHex(bytes = 32) {
-  return [...crypto.getRandomValues(new Uint8Array(bytes))].map(b => b.toString(16).padStart(2,"0")).join("");
-}
-async function createWebSession(userId, env) {
-  const token = randomHex(32), tokenHash = await sha256(token), now = Date.now();
-  await env.DB.prepare("INSERT INTO web_sessions (token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)")
-    .bind(tokenHash,userId,now,now+30*86400000).run();
-  return token;
-}
-async function webUser(request, env) {
-  const auth = request.headers.get("Authorization") || "";
-  const match = auth.match(/^Bearer ([a-f0-9]{64})$/i);
-  if (!match) return null;
-  const tokenHash = await sha256(match[1]);
-  const row = await env.DB.prepare("SELECT u.id,u.email,u.display_name FROM web_sessions s JOIN web_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active'")
-    .bind(tokenHash,Date.now()).first();
-  return row ? {id:"web:"+row.id, first_name:row.display_name, email:row.email, auth_type:"web"} : null;
-}
 async function requireUser(request, env) {
-  return (await telegramUser(request, env)) || (await webUser(request, env));
+  return await telegramUser(request, env);
 }
 export default {
   async fetch(request, env) {
@@ -80,40 +55,6 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/$/, "") || "/";
     try {
-      if (path === "/api/auth/register" && request.method === "POST") {
-        const body = await request.json();
-        const email = clean(body.email,254).toLowerCase();
-        const displayName = clean(body.display_name,60);
-        const password = String(body.password || "");
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 10 || password.length > 128 || !displayName) {
-          return json({ok:false,error:"Укажите имя, корректную почту и пароль длиной от 10 до 128 символов."},400);
-        }
-        const id = crypto.randomUUID(), salt = randomHex(16), digest = await passwordHash(password,salt);
-        try {
-          await env.DB.prepare("INSERT INTO web_users (id,email,display_name,password_salt,password_hash,created_at) VALUES (?,?,?,?,?,?)")
-            .bind(id,email,displayName,salt,digest,Date.now()).run();
-        } catch {
-          return json({ok:false,error:"Аккаунт с такой почтой уже существует."},409);
-        }
-        const token = await createWebSession(id,env);
-        return json({ok:true,token,user:{id:"web:"+id,email,display_name:displayName,email_verified:false}},201);
-      }
-      if (path === "/api/auth/login" && request.method === "POST") {
-        const body = await request.json();
-        const email = clean(body.email,254).toLowerCase(), password = String(body.password || "");
-        const row = await env.DB.prepare("SELECT id,email,display_name,password_salt,password_hash FROM web_users WHERE email=?").bind(email).first();
-        if (!row || password.length > 128 || !constantTimeEqual(await passwordHash(password,row.password_salt),row.password_hash)) {
-          return json({ok:false,error:"Неверная почта или пароль."},401);
-        }
-        const token = await createWebSession(row.id,env);
-        return json({ok:true,token,user:{id:"web:"+row.id,email:row.email,display_name:row.display_name,email_verified:false}});
-      }
-      if (path === "/api/auth/logout" && request.method === "POST") {
-        const auth = request.headers.get("Authorization") || "";
-        const match = auth.match(/^Bearer ([a-f0-9]{64})$/i);
-        if (match) await env.DB.prepare("UPDATE web_sessions SET revoked_at=? WHERE token_hash=?").bind(Date.now(),await sha256(match[1])).run();
-        return json({ok:true});
-      }
       if (path === "/api/health") return json({ok:true,service:"otiva-api",version:1});
       if (path === "/api/listings" && request.method === "GET") {
         const q = clean(url.searchParams.get("q"),100), category = clean(url.searchParams.get("category"),60);

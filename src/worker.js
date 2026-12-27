@@ -1,5 +1,5 @@
 const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://matveykyk.github.io",
   "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, X-Telegram-Init-Data",
   "Content-Type": "application/json; charset=utf-8"
@@ -8,7 +8,7 @@ const CORS_HEADERS = {
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: CORS_HEADERS });
 }
-function clean(value, max = 1200) {
+function constantTimeEqual(a,b) {\n  if (a.length !== b.length) return false;\n  let diff = 0; for (let i=0;i<a.length;i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);\n  return diff === 0;\n}\nasync function sha256(value) {\n  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));\n  return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,"0")).join("");\n}\nfunction clean(value, max = 1200) {
   return String(value ?? "").trim().slice(0, max);
 }
 async function telegramUser(request, env) {
@@ -53,7 +53,7 @@ export default {
         const q = clean(url.searchParams.get("q"),100), category = clean(url.searchParams.get("category"),60);
         const city = clean(url.searchParams.get("city"),80), maxPrice = Number(url.searchParams.get("maxPrice") || 0);
         const status = "active";
-        let sql = "SELECT id,title,category,price,city,description,photo,contact,seller_name,created_at FROM listings WHERE status = ?";
+        let sql = "SELECT id,title,category,price,city,description,photo,seller_name,created_at FROM listings WHERE status = ?";
         const args = [status];
         if (q) { sql += " AND (title LIKE ? OR description LIKE ?)"; args.push("%"+q+"%","%"+q+"%"); }
         if (category && category !== "Все") { sql += " AND category = ?"; args.push(category); }
@@ -72,8 +72,57 @@ export default {
         const price=Number(body.price);
         if (!title || !category || !city || !description || !Number.isFinite(price) || price < 0) return json({ok:false,error:"Проверьте обязательные поля объявления."},400);
         const result = await env.DB.prepare("INSERT INTO listings (telegram_user_id,title,category,price,city,description,photo,contact,seller_name,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,'pending',?)")
-          .bind(String(user.id),title,category,price,city,description,photo,String(user.username ? "@"+user.username : [user.first_name,user.last_name].filter(Boolean).join(" ")), Date.now()).run();
+          .bind(String(user.id),title,category,price,city,description,photo,contact,String(user.username ? "@"+user.username : [user.first_name,user.last_name].filter(Boolean).join(" ")), Date.now()).run();
         return json({ok:true,id:result.meta.last_row_id,status:"pending",message:"Объявление отправлено на модерацию."},201);
+      }
+      if (path.startsWith("/api/listings/") && path.endsWith("/contact") && request.method === "GET") {
+        const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
+        const id=Number(path.split("/")[3]);
+        const listing=await env.DB.prepare("SELECT contact FROM listings WHERE id=? AND status='active'").bind(id).first();
+        if(!listing)return json({ok:false,error:"Объявление не найдено"},404);
+        return json({ok:true,contact:listing.contact});
+      }
+      if (path === "/api/deals" && request.method === "POST") {
+        const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
+        const body=await request.json(), listingId=Number(body.listing_id);
+        const listing=await env.DB.prepare("SELECT telegram_user_id FROM listings WHERE id=? AND status='active'").bind(listingId).first();
+        if(!listing)return json({ok:false,error:"Объявление не найдено"},404);
+        if(String(listing.telegram_user_id)===String(user.id))return json({ok:false,error:"Нельзя создать сделку со своим объявлением"},400);
+        const code=String(crypto.getRandomValues(new Uint32Array(1))[0] % 100000000).padStart(8,"0");
+        const hash=await sha256(code), now=Date.now(), expires=now+86400000;
+        const result=await env.DB.prepare("INSERT INTO deals (listing_id,buyer_telegram_id,seller_telegram_id,code_hash,status,created_at,expires_at) VALUES (?,?,?,?,'waiting',?,?)").bind(listingId,String(user.id),String(listing.telegram_user_id),hash,now,expires).run();
+        return json({ok:true,deal_id:result.meta.last_row_id,confirmation_code:code,expires_at:expires,message:"Передайте код продавцу лично после встречи. Не отправляйте его заранее."},201);
+      }
+      if (path === "/api/deals/confirm" && request.method === "POST") {
+        const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
+        const body=await request.json(), dealId=Number(body.deal_id), code=clean(body.code,8);
+        if(!/^\\d{8}$/.test(code))return json({ok:false,error:"Неверный код"},400);
+        const deal=await env.DB.prepare("SELECT * FROM deals WHERE id=? AND status='waiting'").bind(dealId).first();
+        if(!deal||String(deal.seller_telegram_id)!==String(user.id)||deal.expires_at<Date.now()||!constantTimeEqual(await sha256(code),deal.code_hash))return json({ok:false,error:"Код недействителен или срок его действия истёк"},400);
+        await env.DB.prepare("UPDATE deals SET status='confirmed',confirmed_at=? WHERE id=? AND status='waiting'").bind(Date.now(),dealId).run();
+        return json({ok:true,message:"Сделка подтверждена. Теперь можно оставить отзыв."});
+      }
+      if (path === "/api/reviews" && request.method === "POST") {
+        const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
+        const body=await request.json(), dealId=Number(body.deal_id), rating=Number(body.rating), comment=clean(body.comment,600);
+        if(!Number.isInteger(rating)||rating<1||rating>5)return json({ok:false,error:"Оценка должна быть от 1 до 5"},400);
+        const deal=await env.DB.prepare("SELECT * FROM deals WHERE id=? AND status='confirmed'").bind(dealId).first();
+        if(!deal)return json({ok:false,error:"Отзыв доступен только после подтверждённой встречи"},403);
+        const author=String(user.id), buyer=String(deal.buyer_telegram_id), seller=String(deal.seller_telegram_id);
+        const target=author===buyer?seller:author===seller?buyer:null;
+        if(!target)return json({ok:false,error:"Вы не участник этой сделки"},403);
+        try {
+          await env.DB.prepare("INSERT INTO reviews (deal_id,author_telegram_id,target_telegram_id,rating,comment,created_at) VALUES (?,?,?,?,?,?)").bind(dealId,author,target,rating,comment,Date.now()).run();
+        } catch { return json({ok:false,error:"Вы уже оставили отзыв по этой сделке"},409); }
+        return json({ok:true},201);
+      }
+      if (path.startsWith("/api/listings/") && path.endsWith("/reviews") && request.method === "GET") {
+        const id=Number(path.split("/")[3]);
+        const listing=await env.DB.prepare("SELECT telegram_user_id FROM listings WHERE id=? AND status='active'").bind(id).first();
+        if(!listing)return json({ok:false,error:"Объявление не найдено"},404);
+        const {results=[]}=await env.DB.prepare("SELECT rating,comment,created_at FROM reviews WHERE target_telegram_id=? ORDER BY created_at DESC LIMIT 50").bind(String(listing.telegram_user_id)).all();
+        const avg=results.length?results.reduce((s,x)=>s+x.rating,0)/results.length:0;
+        return json({ok:true,average:Number(avg.toFixed(2)),count:results.length,reviews:results});
       }
       if (path === "/api/me" && request.method === "GET") {
         const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
@@ -82,7 +131,7 @@ export default {
       }
       if (path === "/api/favorites" && request.method === "GET") {
         const user=await requireUser(request,env); if(!user)return json({ok:false,error:"Telegram auth required"},401);
-        const {results=[]}=await env.DB.prepare("SELECT l.id,l.title,l.category,l.price,l.city,l.description,l.photo,l.contact,l.seller_name,l.created_at FROM favorites f JOIN listings l ON l.id=f.listing_id WHERE f.telegram_user_id=? AND l.status='active' ORDER BY f.created_at DESC").bind(String(user.id)).all();
+        const {results=[]}=await env.DB.prepare("SELECT l.id,l.title,l.category,l.price,l.city,l.description,l.photo,l.seller_name,l.created_at FROM favorites f JOIN listings l ON l.id=f.listing_id WHERE f.telegram_user_id=? AND l.status='active' ORDER BY f.created_at DESC").bind(String(user.id)).all();
         return json({ok:true,listings:results});
       }
       if (path === "/api/favorites" && request.method === "PUT") {

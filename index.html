@@ -26,6 +26,7 @@
 <div class="field full"><label for="adDescription">Описание</label><textarea id="adDescription" maxlength="1200" required placeholder="Расскажите подробнее о товаре или услуге"></textarea></div>
 <div class="field full"><label for="adContact">Контакт для связи</label><input id="adContact" placeholder="@username или телефон"></div>
 </div><p class="notice">Демо-режим: публикация сохранится локально на этом устройстве. Для общедоступной публикации подключим сервер и модерацию.</p><button class="primary submit" type="submit">Опубликовать объявление</button></form></div></div><div class="toast" id="toast"></div>
+<script src="api-config.js"></script>
 <script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();\n// Set this to the deployed Cloudflare Worker URL to enable shared marketplace data.\nconst API_BASE=window.OTIVA_API_BASE||"";\nasync function api(path,options={}){if(!API_BASE)throw new Error("API не настроен");const headers={"Content-Type":"application/json","X-Telegram-Init-Data":tg?.initData||"",...(options.headers||{})};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json();if(!response.ok||data.ok===false)throw new Error(data.error||"Ошибка API");return data;}
 const categories=["Все","Транспорт","Недвижимость","Электроника","Дом и сад","Работа","Услуги","Одежда","Животные","Хобби","Другое"];
